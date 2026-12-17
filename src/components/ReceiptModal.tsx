@@ -1,6 +1,12 @@
-import React from 'react';
-import { CheckCircle2, Printer, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AlertCircle, Bluetooth, CheckCircle2, Printer, X } from 'lucide-react';
 import type { StoreSettings, Transaction } from '../types';
+import {
+  getPrinterState,
+  printReceiptViaBluetooth,
+  subscribePrinterState,
+  type PrinterConnectionState,
+} from '../utils/bluetoothPrinter';
 import { formatDateTime, formatRupiah } from '../utils/format';
 
 interface ReceiptModalProps {
@@ -14,14 +20,49 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   settings,
   onClose,
 }) => {
+  const [printerState, setPrinterState] = useState<PrinterConnectionState>(() =>
+    getPrinterState(),
+  );
+  const [printing, setPrinting] = useState(false);
+  const [printFeedback, setPrintFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  useEffect(() => subscribePrinterState(setPrinterState), []);
+
+  useEffect(() => {
+    setPrintFeedback(null);
+  }, [transaction?.id]);
+
   if (!transaction) return null;
 
   const methodLabel =
     transaction.paymentMethod === 'cash'
       ? 'CASH'
       : transaction.paymentMethod === 'non_cash'
-        ? 'NON-CASH (QRIS / TRANSFER)'
-        : 'DEBT / CREDIT';
+        ? 'NON-TUNAI (QRIS / TRANSFER)'
+        : 'HUTANG / CREDIT';
+
+  const handleBluetoothPrint = async () => {
+    setPrintFeedback(null);
+    setPrinting(true);
+    try {
+      await printReceiptViaBluetooth(transaction, settings, 'Admin');
+      setPrintFeedback({
+        type: 'success',
+        text: `Struk berhasil dicetak ke ${printerState.deviceName || 'Printer Bluetooth'}.`,
+      });
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Gagal mencetak ke printer Bluetooth. Gunakan Print Browser sebagai cadangan.';
+      setPrintFeedback({ type: 'error', text: msg });
+    } finally {
+      setPrinting(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
@@ -30,7 +71,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         <div className="flex items-center justify-between bg-[#6D7A32] px-5 py-3.5 text-white no-print">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-5 w-5 text-[#FBBF24]" />
-            <span className="font-bold">Transaction Completed</span>
+            <span className="font-bold">Struk Transaksi</span>
           </div>
           <button
             type="button"
@@ -54,19 +95,23 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
           <div className="space-y-1 border-b border-dashed border-stone-300 py-3">
             <div className="flex justify-between">
-              <span>Receipt:</span>
+              <span>No. Nota:</span>
               <span className="font-bold">{transaction.receiptNo}</span>
             </div>
             <div className="flex justify-between">
-              <span>Date:</span>
+              <span>Tanggal:</span>
               <span>{formatDateTime(transaction.date)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Kasir:</span>
+              <span>Admin</span>
             </div>
             <div className="flex justify-between">
               <span>Customer:</span>
               <span>{transaction.customerName}</span>
             </div>
             <div className="flex justify-between">
-              <span>Payment:</span>
+              <span>Metode:</span>
               <span className="font-bold">{methodLabel}</span>
             </div>
           </div>
@@ -94,36 +139,67 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               <span>{formatRupiah(transaction.totalRevenue)}</span>
             </div>
             <div className="flex justify-between text-xs">
-              <span>PAID</span>
+              <span>BAYAR</span>
               <span>{formatRupiah(transaction.paidAmount)}</span>
             </div>
             <div className="flex justify-between text-xs font-bold text-emerald-700">
-              <span>CHANGE</span>
+              <span>KEMBALI</span>
               <span>{formatRupiah(transaction.changeAmount)}</span>
             </div>
           </div>
 
           <div className="mt-5 text-center text-[11px] text-stone-500">
-            Thank you for shopping at {settings.storeName}!
+            Terima kasih telah berbelanja di {settings.storeName}!
           </div>
         </div>
 
-        {/* Footer Actions */}
-        <div className="flex gap-2 border-t border-stone-200 bg-stone-50 p-3 no-print">
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white py-2.5 text-sm font-semibold text-stone-700 hover:bg-stone-100"
+        {/* Feedback Banner */}
+        {printFeedback && (
+          <div
+            className={`mx-3 mb-2 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs font-semibold no-print ${
+              printFeedback.type === 'success'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                : 'border-red-200 bg-red-50 text-red-700'
+            }`}
           >
-            <Printer className="h-4 w-4" />
-            Print
-          </button>
+            {printFeedback.type === 'success' ? (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            ) : (
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            )}
+            <span>{printFeedback.text}</span>
+          </div>
+        )}
+
+        {/* Footer Actions */}
+        <div className="flex flex-col gap-2 border-t border-stone-200 bg-stone-50 p-3 no-print">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={printing}
+              onClick={handleBluetoothPrint}
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-sky-600 py-2.5 text-xs font-bold text-white hover:bg-sky-700 disabled:opacity-60 sm:text-sm"
+            >
+              <Bluetooth className="h-4 w-4" />
+              <span>{printing ? 'Mencetak...' : 'Cetak Bluetooth'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white py-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 sm:text-sm"
+            >
+              <Printer className="h-4 w-4" />
+              <span>Print Browser</span>
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={onClose}
-            className="flex flex-1 items-center justify-center rounded-xl bg-[#6D7A32] py-2.5 text-sm font-bold text-white hover:bg-[#5A6528]"
+            className="flex w-full items-center justify-center rounded-xl bg-[#6D7A32] py-2.5 text-sm font-bold text-white hover:bg-[#5A6528]"
           >
-            Done / Next Customer
+            Selesai / Transaksi Berikutnya
           </button>
         </div>
       </div>

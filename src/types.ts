@@ -5,6 +5,7 @@ export type PageId =
   | 'debt-transactions'
   | 'non-cash-transactions'
   | 'low-stock'
+  | 'sales-report'
   | 'profit-loss'
   | 'expenses'
   | 'suppliers'

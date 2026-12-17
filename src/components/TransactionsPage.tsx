@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Eye } from 'lucide-react';
+import { CheckCircle2, Eye, Printer } from 'lucide-react';
 import type { PaymentMethod, StoreSettings, Transaction } from '../types';
+import { getPrinterState, printReceiptViaBluetooth } from '../utils/bluetoothPrinter';
 import { formatDateTime, formatRupiah } from '../utils/format';
 import { PageHeader } from './PageHeader';
 import { ReceiptModal } from './ReceiptModal';
@@ -40,6 +41,7 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({
   onMarkDebtPaid,
 }) => {
   const [selectedTrx, setSelectedTrx] = useState<Transaction | null>(null);
+  const [reprintMsg, setReprintMsg] = useState<string | null>(null);
 
   const filtered = useMemo(
     () => transactions.filter((t) => t.paymentMethod === method),
@@ -53,6 +55,21 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({
 
   const meta = TITLES[method];
 
+  const handleQuickReprint = async (trx: Transaction) => {
+    const state = getPrinterState();
+    if (state.connected) {
+      try {
+        await printReceiptViaBluetooth(trx, settings, 'Admin');
+        setReprintMsg(`Struk ${trx.receiptNo} berhasil dicetak ulang.`);
+        setTimeout(() => setReprintMsg(null), 2500);
+        return;
+      } catch {
+        // Fallback to modal if Bluetooth fails
+      }
+    }
+    setSelectedTrx(trx);
+  };
+
   return (
     <div className="flex min-h-screen flex-col bg-[#F5F5F4]">
       <PageHeader
@@ -63,9 +80,15 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({
         lowStockCount={lowStockCount}
       />
 
-      <main className="flex-1 p-3 sm:p-5">
+      <main className="flex-1 space-y-3 p-3 sm:p-5">
+        {reprintMsg && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-700">
+            {reprintMsg}
+          </div>
+        )}
+
         <div className="overflow-x-auto rounded-2xl border border-stone-200 bg-white shadow-xs">
-          <table className="w-full min-w-[700px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[740px] border-collapse text-left text-sm">
             <thead className="bg-[#5A6528] text-xs font-bold uppercase tracking-wider text-white">
               <tr>
                 <th className="px-4 py-3">Receipt No</th>
@@ -124,6 +147,15 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({
                         >
                           <Eye className="h-3.5 w-3.5" />
                           <span>Receipt</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleQuickReprint(trx)}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg bg-sky-50 px-2.5 text-xs font-bold text-sky-700 hover:bg-sky-100"
+                          title="Cetak Ulang Struk"
+                        >
+                          <Printer className="h-3.5 w-3.5" />
+                          <span>Cetak</span>
                         </button>
                         {method === 'debt' && trx.debtStatus === 'unpaid' && onMarkDebtPaid && (
                           <button

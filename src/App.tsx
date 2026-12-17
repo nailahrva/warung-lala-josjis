@@ -5,6 +5,7 @@ import { LowStockPage } from './components/LowStockPage';
 import { MembersPage } from './components/MembersPage';
 import { ProductStockPage } from './components/ProductStockPage';
 import { ProfitLossPage } from './components/ProfitLossPage';
+import { SalesReportPage } from './components/SalesReportPage';
 import { SettingsPage } from './components/SettingsPage';
 import { Sidebar } from './components/Sidebar';
 import { SuppliersPage } from './components/SuppliersPage';
@@ -106,6 +107,15 @@ export function App() {
           onOpenSidebar={openSidebar}
           onBackToCashier={backToCashier}
           onRestock={store.restockProduct}
+        />
+      )}
+
+      {activePage === 'sales-report' && (
+        <SalesReportPage
+          transactions={store.transactions}
+          lowStockCount={lowStockCount}
+          onOpenSidebar={openSidebar}
+          onBackToCashier={backToCashier}
         />
       )}
 
